@@ -86,6 +86,8 @@ interface SettingsViewProps {
   onClearInvestmentsOnly: () => void;
   onClearAllData: () => void;
   onRestoreDemoData: () => void;
+  onRestorePreSyncBackup?: () => void;
+  hasPreSyncBackup?: boolean;
   dbStats: DatabaseStats;
   onToast: (msg: string) => void;
 }
@@ -127,6 +129,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onClearInvestmentsOnly,
   onClearAllData,
   onRestoreDemoData,
+  onRestorePreSyncBackup,
+  hasPreSyncBackup = false,
   dbStats,
   onToast,
 }) => {
@@ -802,13 +806,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Database className="h-4 w-4 text-violet-500" /> Detalhes das Coleções no Banco
               </h3>
-              <button
-                type="button"
-                onClick={onExportFullBackup}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
-              >
-                <Download className="h-3.5 w-3.5" /> Exportar Backup Completo (.json)
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {hasPreSyncBackup && onRestorePreSyncBackup && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Restaurar Backup Local (Pré-Sync)',
+                        message:
+                          'Restaura os dados que estavam salvos neste navegador antes da última sincronização da nuvem e envia de volta para o Firestore. Deseja continuar?',
+                        confirmLabel: 'Restaurar e Sincronizar',
+                        tone: 'warning',
+                      });
+                      if (ok) onRestorePreSyncBackup();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Restaurar Dados Locais (Pré-Sync)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onExportFullBackup}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+                >
+                  <Download className="h-3.5 w-3.5" /> Exportar Backup Completo (.json)
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">

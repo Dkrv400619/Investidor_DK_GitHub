@@ -124,6 +124,9 @@ export const cloudVault = {
         // Ignore local optimistic write echoes from this tab
         if (snap.metadata.hasPendingWrites) return;
         if (!snap.exists()) {
+          // CRITICAL: Never treat an empty local IndexedDB cache on a new device as "missing on server"!
+          // Only trigger onMissing when confirmed by the Firebase server (fromCache === false).
+          if (snap.metadata.fromCache) return;
           onMissing?.();
           return;
         }

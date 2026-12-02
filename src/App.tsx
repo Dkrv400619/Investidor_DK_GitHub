@@ -416,14 +416,38 @@ export default function App() {
         // Never overwrite while the user has an unsaved local edit or just saved!
         if (pendingLocalSaveRef.current || Date.now() < ignoreRemoteUntilRef.current) return;
 
-        // Detect if remote personalTxs is from before our Nov/2026 subcategories update
-        const remoteHasSubcategories =
-          Array.isArray(remote.personalTxs) &&
-          remote.personalTxs.some((t) => Boolean(t.subcategory));
-        const localHasSubcategories = latestVaultRef.current.personalTxs.some((t) =>
-          Boolean(t.subcategory)
-        );
-        const shouldUpgradeRemoteSeed = !remoteHasSubcategories && localHasSubcategories;
+        // Save an automatic local recovery snapshot before the first remote sync overwrites local state
+        if (!initialRemoteLoadedRef.current) {
+          try {
+            const localSnapshot = latestVaultRef.current;
+            const localHash = JSON.stringify(localSnapshot);
+            const remoteComparable = JSON.stringify({
+              portfolios: Array.isArray(remote.portfolios) ? remote.portfolios : localSnapshot.portfolios,
+              assets: Array.isArray(remote.assets) ? remote.assets : localSnapshot.assets,
+              dividends: Array.isArray(remote.dividends) ? remote.dividends : localSnapshot.dividends,
+              transactions: Array.isArray(remote.transactions) ? remote.transactions : localSnapshot.transactions,
+              goals: Array.isArray(remote.goals) ? remote.goals : localSnapshot.goals,
+              consolidatedTargets: remote.consolidatedTargets ?? localSnapshot.consolidatedTargets,
+              paidDarfMonths: Array.isArray(remote.paidDarfMonths) ? remote.paidDarfMonths : localSnapshot.paidDarfMonths,
+              bankAccounts: Array.isArray(remote.bankAccounts) ? remote.bankAccounts : localSnapshot.bankAccounts,
+              personalTxs: Array.isArray(remote.personalTxs) ? remote.personalTxs : localSnapshot.personalTxs,
+              budgets: Array.isArray(remote.budgets) ? remote.budgets : localSnapshot.budgets,
+              debts: Array.isArray(remote.debts) ? remote.debts : localSnapshot.debts,
+              personalGoals: Array.isArray(remote.personalGoals) ? remote.personalGoals : localSnapshot.personalGoals,
+            });
+            if (localHash !== remoteComparable) {
+              window.localStorage.setItem(
+                'dk_pre_sync_backup_v1',
+                JSON.stringify({
+                  savedAt: new Date().toISOString(),
+                  ...localSnapshot,
+                })
+              );
+            }
+          } catch {
+            // ignore storage quota errors
+          }
+        }
 
         isApplyingRemoteRef.current = true;
         initialRemoteLoadedRef.current = true;
@@ -437,16 +461,13 @@ export default function App() {
           consolidatedTargets: remote.consolidatedTargets ?? latestVaultRef.current.consolidatedTargets,
           paidDarfMonths: Array.isArray(remote.paidDarfMonths) ? remote.paidDarfMonths : latestVaultRef.current.paidDarfMonths,
           bankAccounts: Array.isArray(remote.bankAccounts) ? remote.bankAccounts : latestVaultRef.current.bankAccounts,
-          personalTxs:
-            !shouldUpgradeRemoteSeed && Array.isArray(remote.personalTxs)
-              ? remote.personalTxs
-              : latestVaultRef.current.personalTxs,
+          personalTxs: Array.isArray(remote.personalTxs) ? remote.personalTxs : latestVaultRef.current.personalTxs,
           budgets: Array.isArray(remote.budgets) ? remote.budgets : latestVaultRef.current.budgets,
           debts: Array.isArray(remote.debts) ? remote.debts : latestVaultRef.current.debts,
           personalGoals: Array.isArray(remote.personalGoals) ? remote.personalGoals : latestVaultRef.current.personalGoals,
         };
 
-        lastSyncedHashRef.current = shouldUpgradeRemoteSeed ? '' : JSON.stringify(nextVault);
+        lastSyncedHashRef.current = JSON.stringify(nextVault);
 
         setPortfolios(nextVault.portfolios);
         setAssets(nextVault.assets);
@@ -456,9 +477,7 @@ export default function App() {
         setConsolidatedTargets(nextVault.consolidatedTargets);
         setPaidDarfMonths(nextVault.paidDarfMonths);
         setBankAccounts(nextVault.bankAccounts);
-        if (!shouldUpgradeRemoteSeed && Array.isArray(remote.personalTxs)) {
-          setPersonalTxs(nextVault.personalTxs);
-        }
+        setPersonalTxs(nextVault.personalTxs);
         setBudgets(nextVault.budgets);
         setDebts(nextVault.debts);
         setPersonalGoals(nextVault.personalGoals);
@@ -468,9 +487,6 @@ export default function App() {
 
         setTimeout(() => {
           isApplyingRemoteRef.current = false;
-          if (shouldUpgradeRemoteSeed) {
-            void pushCurrentStateToCloud(true);
-          }
         }, 300);
       },
       () => {
@@ -1910,6 +1926,30 @@ export default function App() {
                 setDebts(INITIAL_DEBTS);
                 setPersonalGoals(INITIAL_PERSONAL_GOALS);
                 showToast('Dados de demonstração restaurados!', true);
+              }}
+              hasPreSyncBackup={Boolean(window.localStorage.getItem('dk_pre_sync_backup_v1'))}
+              onRestorePreSyncBackup={() => {
+                try {
+                  const raw = window.localStorage.getItem('dk_pre_sync_backup_v1');
+                  if (!raw) return;
+                  const saved = JSON.parse(raw) as Partial<VaultSnapshot>;
+                  pushUndoSnapshot('Restaurar Backup Pré-Sync');
+                  if (Array.isArray(saved.portfolios)) setPortfolios(saved.portfolios);
+                  if (Array.isArray(saved.assets)) setAssets(saved.assets);
+                  if (Array.isArray(saved.dividends)) setDividends(saved.dividends);
+                  if (Array.isArray(saved.transactions)) setTransactions(saved.transactions);
+                  if (Array.isArray(saved.goals)) setGoals(saved.goals);
+                  if (saved.consolidatedTargets) setConsolidatedTargets(saved.consolidatedTargets);
+                  if (Array.isArray(saved.paidDarfMonths)) setPaidDarfMonths(saved.paidDarfMonths);
+                  if (Array.isArray(saved.bankAccounts)) setBankAccounts(saved.bankAccounts);
+                  if (Array.isArray(saved.personalTxs)) setPersonalTxs(saved.personalTxs);
+                  if (Array.isArray(saved.budgets)) setBudgets(saved.budgets);
+                  if (Array.isArray(saved.debts)) setDebts(saved.debts);
+                  if (Array.isArray(saved.personalGoals)) setPersonalGoals(saved.personalGoals);
+                  showToast('Dados locais pré-sync restaurados e enviados para a nuvem!', true);
+                } catch {
+                  showToast('Não foi possível ler o backup local pré-sync.');
+                }
               }}
               dbStats={{
                 personalTxs: personalTxs.length,
